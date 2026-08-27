@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Effects extracted verbatim from the Stitch source's inline <style> blocks
+ * (ui.razorpay.txt lines ~107-118 and ~1368-1370), consolidated into one
+ * shared stylesheet instead of being redefined slightly differently in each
+ * of Stitch's four documents.
+ */
+
+@layer base {
+  body {
+    background-color: #0a0a0b;
+    color: #e5e2e3;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    background: rgba(28, 28, 30, 0.8);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid #2c2c2e;
+  }
+
+  .glass-card {
+    background: rgba(28, 28, 30, 0.8);
+    backdrop-filter: blur(20px);
+    border: 1px solid #353436; /* surface-variant */
+    border-radius: 0.75rem; /* xl */
+  }
+
+  .glass-header {
+    background: rgba(19, 19, 20, 0.6);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-bottom: 1px solid #2c2c2e;
+  }
+
+  .neon-glow {
+    text-shadow: 0 0 10px rgba(195, 244, 0, 0.5);
+  }
+
+  .node-glow {
+    box-shadow: 0 0 15px rgba(195, 244, 0, 0.3);
+  }
+
+  .metric-value {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Custom scrollbar, from Stitch source */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #131314;
+}
+::-webkit-scrollbar-thumb {
+  background: #353436;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #444933;
+}
+
+/* Respect reduced-motion at the stylesheet level too, not just in JS */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
