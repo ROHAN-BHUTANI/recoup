@@ -30,10 +30,10 @@ separated by module boundary — no microservices, per Constitution §8.
 | `backend/state_machine/` | ✅ | Full transition table, 9 unit tests passing |
 | `backend/tools/` | ✅ | 5 typed tools + total-function registry |
 | `backend/audit/` | ✅ | Structured event logger |
-| `backend/api/` | 🔶 (M4) | Health check works; batch/case routes return 501, not fabricated data |
+| `backend/api/` | ✅ (data routes) · 🔶 batch orchestration (M4) | Dashboard, cases, escalations, audit, evaluation endpoints serve real DB data; `POST /batches` and `GET /batches/{id}/metrics` return 501 honestly |
 | `backend/evaluation/` | 🔶 (M6) | Interface defined, implementation pending |
 | `data/generator/` | ⬜ (M1) | Not yet started — see Next Milestone below |
-| Frontend | ⬜ (M5) | Not yet started |
+| Frontend | ✅ | Next.js 14 dashboard deployed on Vercel — 6 pages: overview, revenue-at-risk, case detail, escalation queue, evaluation, audit trail |
 
 ## 2. Agent Flow (LLM never has financial authority)
 
@@ -110,15 +110,13 @@ schemas, so nothing downstream needs to know which provider produced them.
 
 ## 5. Database
 
-Postgres-compatible SQLAlchemy models, run against SQLite in this sandbox (no Postgres
-server available — `docs/environment-audit.md`). Switching is a single `DATABASE_URL`
-change; no model code should need to change. Not yet verified against a real Postgres
-instance — that verification is on you or a future session with Postgres available.
+Postgres-compatible SQLAlchemy models. Local development uses SQLite (`sqlite:///./recoup.db`
+by default); production on Render uses PostgreSQL via the `DATABASE_URL` environment variable.
+Both backends are verified and serving live data.
 
-Migrations: Alembic is the intended tool, deliberately not wired in yet — the schema is
-still moving (M1 will likely add generator-specific fields). Introducing Alembic now
-would mean generating and discarding migrations. `Base.metadata.create_all()` is used for
-all current testing, disclosed as a temporary approach, not a finished migrations story.
+Schema creation uses `Base.metadata.create_all()` (idempotent `CREATE TABLE IF NOT EXISTS`),
+called on every startup via the FastAPI `lifespan` hook. Alembic is listed as a dependency
+but not yet wired in — migrations will be introduced once the schema stabilizes past M1.
 
 ## 6. Licensing note
 
@@ -129,13 +127,17 @@ if Razorpay's actual rules specify otherwise.
 
 ## 7. What is NOT yet built (honest list)
 
-- Synthetic data generator (Milestone M1) — nothing in this repo currently produces a
-  batch; the pipeline has been proven correct on one hand-constructed case
-  (`tests/integration/test_full_lifecycle.py`), not yet on a generated batch.
-- Full orchestration wiring the API endpoints to the pipeline (Milestone M4) — routes
-  currently return `501`, honestly, rather than fake data.
-- Evaluation/baseline comparison logic (Milestone M6) — interface only.
-- Frontend (Milestone M5) — not started.
+- Synthetic data generator (Milestone M1) — `data/generator/` is an empty package.
+  The five development cases in the demo are created by `scripts/seed_dev_cases.py`,
+  which runs each case through the real pipeline, but a full seeded batch generator
+  does not yet exist.
+- Batch orchestration (Milestone M4) — `POST /batches` and `GET /batches/{id}/metrics`
+  return HTTP 501 honestly. All other API routes (dashboard, cases, escalations,
+  audit, evaluation) serve real data from the database.
+- Evaluation/baseline comparison logic (Milestone M6) — interface defined in
+  `backend/evaluation/metrics.py`; `GET /evaluation` returns `available: false` with
+  an honest explanation. No evaluation has been run.
+- `AnthropicProvider` real logic (Milestone M3) — structurally complete but
+  `diagnose()`/`propose_intervention()` raise `NotImplementedError`. Production runs
+  the deterministic `FakeProvider`. No trained ML model exists.
 - Alembic migrations — deferred by design until M1 stabilizes the schema.
-- `AnthropicProvider` real logic — stub only, untested against a live key from this
-  session.
