@@ -6,8 +6,11 @@ full list of names (values are never committed).
 """
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
+
+logger = logging.getLogger("recoup.config")
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,15 @@ class Settings:
 
 
 def load_settings() -> Settings:
+    cors_allowed_origins = tuple(
+        o.strip().rstrip("/")
+        for o in os.environ.get(
+            "RECOUP_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",")
+        if o.strip()
+    )
+    logger.info("CORS allowed origins: %s", cors_allowed_origins)
+
     return Settings(
         database_url=os.environ.get("DATABASE_URL", "sqlite:///./recoup.db"),
         ai_provider=os.environ.get("RECOUP_AI_PROVIDER", "fake"),
@@ -37,16 +49,9 @@ def load_settings() -> Settings:
         ),
         retry_cooldown_seconds=(0, 1800, 14400),  # immediate, 30 min, 4 hr
         random_seed=int(os.environ.get("RECOUP_SEED", "42")),
-        # [DESIGN PROPOSAL] local Next.js dev server default; override via
-        # RECOUP_CORS_ORIGINS (comma-separated) for other environments.
-        cors_allowed_origins=tuple(
-            o.strip()
-            for o in os.environ.get(
-                "RECOUP_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-            ).split(",")
-            if o.strip()
-        ),
+        cors_allowed_origins=cors_allowed_origins,
     )
 
 
 settings = load_settings()
+
