@@ -47,17 +47,21 @@ export ANTHROPIC_API_KEY=sk-...
 
 ## Live LLM run (status stated plainly)
 
-`AnthropicProvider` is implemented: the model must answer through a forced tool call whose
-JSON schema allows only the closed enums, and the answer is validated again with pydantic
-before it is returned. Any API failure, missing or extra field, invented value or over-long
-rationale means "no proposal", and the policy engine escalates (`backend/ai/propose.py`).
-This is tested offline with a fake client (`tests/unit/test_anthropic_provider.py`), which
-shows the boundary and the fallback, not model quality.
+Two live providers are implemented, `GeminiProvider` (Google AI Studio, the free tier works) and
+`AnthropicProvider`. Both make the model answer through a forced function/tool call whose schema
+allows only the closed enums, validate the answer again with pydantic, and send only whitelisted
+typed fields (never free text) to the prompt. Any API failure, missing or extra field, invented
+value or over-long rationale means "no proposal", and the policy engine escalates
+(`backend/ai/propose.py`). This is tested offline with fake clients
+(`tests/unit/test_anthropic_provider.py`, `tests/unit/test_gemini_provider.py`), which shows the
+boundary and the fallback, not model quality and not that the live API accepts the request.
 
-It has **not** been exercised against a live model unless `docs/live_run_traces.md` exists.
-To produce it, set `ANTHROPIC_API_KEY` in your own terminal and run
-`python scripts/live_llm_demo.py` (about 16 small API calls on synthetic cases). The key is
-read from the environment and is never printed or written.
+It has **not** been exercised against a live model unless `docs/live_run_traces.md` exists. To
+produce it with Gemini: create a key at https://aistudio.google.com/apikey, put one line
+`GEMINI_API_KEY=<your key>` in a file named `.env` in the repository root (git-ignored; never
+commit or share it), then run `python scripts/live_llm_demo.py --provider gemini` (8 synthetic
+cases, 16 small calls, paced for the free tier). Free-tier requests may be used by Google to
+improve its products, so only synthetic data is sent. The key is never printed or written.
 
 ## Repository structure
 

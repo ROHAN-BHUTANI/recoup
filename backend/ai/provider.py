@@ -180,7 +180,46 @@ def _context_lines(context: dict) -> list[str]:
     return lines
 
 
-class AnthropicProvider(ModelProvider):
+class _ToolCallingProvider(ModelProvider):
+    """Shared logic for live providers: build the structured prompt, get ONE tool call
+    back as a dict (subclass `_call_tool`), and validate it into the typed proposal.
+    Subclasses differ only in how they talk to their API."""
+
+    last_usage: dict | None = None
+
+    def _call_tool(self, tool: dict, user_text: str) -> dict:  # pragma: no cover
+        raise NotImplementedError
+
+    def diagnose(
+        self, recovery_case_id: int, failure_code: str, context: dict
+    ) -> DiagnosisProposal:
+        text = "\n".join([f"failure_code: {_safe_code(failure_code)}", *_context_lines(context)])
+        raw = self._call_tool(_DIAGNOSIS_TOOL, text)
+        try:
+            return DiagnosisProposal(
+                recovery_case_id=recovery_case_id, source=DiagnosisSource.LLM, **raw
+            )
+        except (ValidationError, TypeError) as exc:
+            raise MalformedAIOutputError(f"diagnosis failed validation: {exc}") from exc
+
+    def propose_intervention(
+        self, recovery_case_id: int, diagnosis: DiagnosisProposal, context: dict
+    ) -> InterventionProposal:
+        text = "\n".join(
+            [
+                f"diagnosis_category: {diagnosis.category.value}",
+                f"diagnosis_confidence: {diagnosis.confidence:.2f}",
+                *_context_lines(context),
+            ]
+        )
+        raw = self._call_tool(_INTERVENTION_TOOL, text)
+        try:
+            return InterventionProposal(recovery_case_id=recovery_case_id, **raw)
+        except (ValidationError, TypeError) as exc:
+            raise MalformedAIOutputError(f"intervention failed validation: {exc}") from exc
+
+
+class AnthropicProvider(_ToolCallingProvider):
     """
     Live provider: the model is forced to answer through a tool whose JSON schema
     allows only the closed enums, and the answer is validated again with pydantic
@@ -241,33 +280,133 @@ class AnthropicProvider(ModelProvider):
             raise MalformedAIOutputError(f"unexpected fields: {sorted(extra)}")
         return raw
 
-    def diagnose(
-        self, recovery_case_id: int, failure_code: str, context: dict
-    ) -> DiagnosisProposal:
-        text = "\n".join([f"failure_code: {_safe_code(failure_code)}", *_context_lines(context)])
-        raw = self._call_tool(_DIAGNOSIS_TOOL, text)
-        try:
-            return DiagnosisProposal(
-                recovery_case_id=recovery_case_id, source=DiagnosisSource.LLM, **raw
-            )
-        except (ValidationError, TypeError) as exc:
-            raise MalformedAIOutputError(f"diagnosis failed validation: {exc}") from exc
 
-    def propose_intervention(
-        self, recovery_case_id: int, diagnosis: DiagnosisProposal, context: dict
-    ) -> InterventionProposal:
-        text = "\n".join(
-            [
-                f"diagnosis_category: {diagnosis.category.value}",
-                f"diagnosis_confidence: {diagnosis.confidence:.2f}",
-                *_context_lines(context),
-            ]
-        )
-        raw = self._call_tool(_INTERVENTION_TOOL, text)
+_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def _gemini_schema(schema: dict) -> dict:
+    """Gemini function declarations take an OpenAPI subset: drop keys it rejects.
+    Ranges and lengths are enforced afterwards by pydantic anyway."""
+    drop = {"additionalProperties", "maxLength", "minimum", "maximum"}
+    return {k: v for k, v in schema.items() if k not in drop}
+
+
+def _default_transport(url: str, headers: dict, body: dict, timeout: float = 30.0):
+    import json
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
         try:
-            return InterventionProposal(recovery_case_id=recovery_case_id, **raw)
-        except (ValidationError, TypeError) as exc:
-            raise MalformedAIOutputError(f"intervention failed validation: {exc}") from exc
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+        except Exception:
+            return exc.code, {}
+
+
+class GeminiProvider(_ToolCallingProvider):
+    """
+    Live provider for Google's Gemini API (the free tier of Google AI Studio works).
+    The model must answer through a forced function call whose schema allows only the
+    closed enums; the result is validated again with pydantic. It still only PROPOSES:
+    any failure raises MalformedAIOutputError or ProviderUnavailableError and the policy
+    engine escalates. The API key goes in a request header, is never logged, and is not
+    stored anywhere but this object.
+
+    `transport(url, headers, body) -> (status, json)` and `sleep` can be injected for
+    tests. A 429 or 5xx reply is retried once after a short wait (free-tier rate limits).
+    """
+
+    def __init__(self, api_key: str | None, model: str, transport=None, sleep=None) -> None:
+        if not api_key:
+            raise ValueError("GeminiProvider needs an API key.")
+        import time
+
+        self._key = api_key
+        self._model = model
+        self._transport = transport or _default_transport
+        self._sleep = sleep or time.sleep
+        self.last_usage = None
+
+    def _call_tool(self, tool: dict, user_text: str) -> dict:
+        body = {
+            "systemInstruction": {"parts": [{"text": _SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": user_text}]}],
+            "tools": [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": tool["name"],
+                            "description": tool["description"],
+                            "parameters": _gemini_schema(
+                                {
+                                    **tool["input_schema"],
+                                    "properties": {
+                                        k: _gemini_schema(v)
+                                        for k, v in tool["input_schema"]["properties"].items()
+                                    },
+                                }
+                            ),
+                        }
+                    ]
+                }
+            ],
+            "toolConfig": {
+                "functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [tool["name"]]}
+            },
+            "generationConfig": {"maxOutputTokens": 300, "temperature": 0},
+        }
+        headers = {"Content-Type": "application/json", "x-goog-api-key": self._key}
+        url = _GEMINI_URL.format(model=self._model)
+
+        status, payload = 0, {}
+        for attempt in range(2):
+            try:
+                status, payload = self._transport(url, headers, body)
+            except Exception as exc:
+                raise ProviderUnavailableError(f"model call failed: {type(exc).__name__}") from exc
+            if status == 429 or status >= 500:
+                if attempt == 0:
+                    self._sleep(12)
+                    continue
+            break
+        if status != 200:
+            message = ""
+            if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+                message = str(payload["error"].get("message", ""))[:200]
+            raise ProviderUnavailableError(f"HTTP {status}: {message}")
+
+        meta = payload.get("usageMetadata") if isinstance(payload, dict) else None
+        self.last_usage = (
+            {
+                "input_tokens": meta.get("promptTokenCount"),
+                "output_tokens": meta.get("candidatesTokenCount"),
+            }
+            if isinstance(meta, dict)
+            else None
+        )
+        calls = []
+        for cand in (payload.get("candidates") or [])[:1] if isinstance(payload, dict) else []:
+            for part in (cand.get("content") or {}).get("parts") or []:
+                fc = part.get("functionCall") if isinstance(part, dict) else None
+                if isinstance(fc, dict) and fc.get("name") == tool["name"]:
+                    calls.append(fc)
+        if len(calls) != 1:
+            raise MalformedAIOutputError(
+                f"expected exactly one {tool['name']} call, got {len(calls)}"
+            )
+        raw = calls[0].get("args")
+        if not isinstance(raw, dict):
+            raise MalformedAIOutputError("function args are not an object")
+        extra = set(raw) - set(tool["input_schema"]["properties"])
+        if extra:
+            raise MalformedAIOutputError(f"unexpected fields: {sorted(extra)}")
+        return raw
 
 
 def get_provider(provider_name: str, seed: int, api_key: str | None, model: str) -> ModelProvider:
@@ -279,4 +418,8 @@ def get_provider(provider_name: str, seed: int, api_key: str | None, model: str)
                 "RECOUP_AI_PROVIDER=anthropic requires ANTHROPIC_API_KEY to be set."
             )
         return AnthropicProvider(api_key=api_key, model=model)
+    if provider_name == "gemini":
+        if not api_key:
+            raise ValueError("RECOUP_AI_PROVIDER=gemini requires GEMINI_API_KEY to be set.")
+        return GeminiProvider(api_key=api_key, model=model)
     raise ValueError(f"Unknown AI provider: {provider_name!r}")
