@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from backend.models.diagnosis import DiagnosisCategory
 from backend.models.intervention import InterventionAction
 from backend.schemas.ai_contracts import InterventionProposal, PolicyDecisionResult
 
@@ -42,7 +43,10 @@ class PolicyEngine:
         self._config = config
 
     def evaluate(
-        self, proposal: InterventionProposal | None, context: CaseContext
+        self,
+        proposal: InterventionProposal | None,
+        context: CaseContext,
+        diagnosis_category: DiagnosisCategory | None = None,
     ) -> PolicyDecisionResult:
         """
         `proposal` is None when the AI layer produced malformed output (schema
@@ -75,6 +79,12 @@ class PolicyEngine:
             InterventionAction.IMMEDIATE_RETRY,
             InterventionAction.DELAYED_RETRY,
         ):
+            # Defence in depth: whatever a model proposes, a retry is never approved when the
+            # diagnosis is "cannot tell" or "final refusal".
+            if diagnosis_category in (DiagnosisCategory.AMBIGUOUS, DiagnosisCategory.HARD_DECLINE):
+                return PolicyDecisionResult(
+                    intervention_id=None, approved=False, reason="retry_not_allowed_for_diagnosis"
+                )
             if context.attempt_number >= self._config.max_retries:
                 return PolicyDecisionResult(
                     intervention_id=None, approved=False, reason="retry_limit_exceeded"

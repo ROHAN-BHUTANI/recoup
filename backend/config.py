@@ -40,7 +40,7 @@ def load_settings() -> Settings:
         database_url=os.environ.get("DATABASE_URL", "sqlite:///./recoup.db"),
         ai_provider=os.environ.get("RECOUP_AI_PROVIDER", "fake"),
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY"),
-        anthropic_model=os.environ.get("RECOUP_ANTHROPIC_MODEL", "claude-sonnet-4-6"),
+        anthropic_model=os.environ.get("RECOUP_ANTHROPIC_MODEL", "claude-sonnet-5-5"),
         # [DESIGN PROPOSAL] illustrative defaults from Phase 2 Section N, not
         # derived from any official Razorpay source. Tunable via env vars.
         max_retries=int(os.environ.get("RECOUP_MAX_RETRIES", "3")),
