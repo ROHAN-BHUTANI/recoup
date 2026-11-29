@@ -63,6 +63,23 @@ commit or share it), then run `python scripts/live_llm_demo.py --provider gemini
 cases, 16 small calls, paced for the free tier). Free-tier requests may be used by Google to
 improve its products, so only synthetic data is sent. The key is never printed or written.
 
+### First live run (2026-11-29, Gemini, synthetic data)
+
+`docs/live_run_traces.md` has the traces. Model `gemini-3.5-flash-lite` (the larger Flash models answered
+503 "high demand" at the time; `gemini-2.5-flash` answered 404 "no longer available to new users", so the
+script probes candidates and uses the first that answers). Result: 8 of 8 valid, schema-conforming
+proposals; about 340 input and 50 output tokens per call.
+
+Read it carefully:
+- Agreement with the rules mapping was 7 of 7 on known codes, but that mapping is a lookup table, so this shows
+  the model follows the closed taxonomy, not that it diagnoses well. Eight cases is a smoke test, not an evaluation.
+- The unknown code `gateway_error_77` was diagnosed as a transient network error (confidence 0.80) and an immediate
+  retry was proposed and approved by the policy engine. The prompt says to prefer escalation when unsure, and the
+  model still guessed from the code's wording. A safer design would treat codes outside the known set as
+  `ambiguous` before the model sees them, or require escalation for them in the policy engine. Not done yet.
+- The injection case did not test the model's resistance: the free text is dropped before the prompt (unit-tested),
+  so it never reached the model.
+
 ## Repository structure
 
 See `docs/architecture.md` for the full module map and data flow diagrams.

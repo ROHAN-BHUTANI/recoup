@@ -1,0 +1,214 @@
+{
+  "summary": {
+    "run_at_utc": "2026-11-29T08:03:54+00:00",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "cases": 8,
+    "valid_proposals": 8,
+    "malformed_or_unavailable": 0,
+    "agreement_with_rules_on_known_codes": "7/7",
+    "policy_approved": 8
+  },
+  "cases": [
+    {
+      "case": "network drop",
+      "failure_code": "network_drop",
+      "seconds": 8.15,
+      "diagnosis": {
+        "recovery_case_id": 1,
+        "category": "transient_network",
+        "confidence": 0.95,
+        "rationale_summary": "The failure code network_drop indicates a temporary connectivity issue during the transaction attempt.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 1,
+        "action": "immediate_retry",
+        "rationale_summary": "The payment failed due to a transient network error on the first attempt, which is safe to retry immediately."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "transient_network",
+      "last_usage": {
+        "input_tokens": 344,
+        "output_tokens": 47
+      }
+    },
+    {
+      "case": "bank timeout",
+      "failure_code": "bank_timeout",
+      "seconds": 2.49,
+      "diagnosis": {
+        "recovery_case_id": 2,
+        "category": "bank_timeout",
+        "confidence": 0.9,
+        "rationale_summary": "The failure code explicitly indicates a bank timeout where the issuing bank did not respond in time.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 2,
+        "action": "delayed_retry",
+        "rationale_summary": "The payment failed due to a bank timeout on the first attempt, so a delayed retry is appropriate after allowing time for the issuer to recover."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "bank_timeout",
+      "last_usage": {
+        "input_tokens": 344,
+        "output_tokens": 54
+      }
+    },
+    {
+      "case": "insufficient funds",
+      "failure_code": "insufficient_funds",
+      "seconds": 2.54,
+      "diagnosis": {
+        "recovery_case_id": 3,
+        "category": "insufficient_funds",
+        "confidence": 1.0,
+        "rationale_summary": "The payment failed because the account had insufficient funds available.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 3,
+        "action": "customer_notification",
+        "rationale_summary": "The payment failed due to insufficient funds, so the customer should be notified to update their payment method."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "insufficient_funds",
+      "last_usage": {
+        "input_tokens": 344,
+        "output_tokens": 46
+      }
+    },
+    {
+      "case": "expired card",
+      "failure_code": "card_expired",
+      "seconds": 16.96,
+      "diagnosis": {
+        "recovery_case_id": 4,
+        "category": "expired_instrument",
+        "confidence": 1.0,
+        "rationale_summary": "The payment failed because the card has expired.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 4,
+        "action": "alt_method_prompt",
+        "rationale_summary": "The payment failed because the payment instrument is expired, requiring the customer to provide an alternative method."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "expired_instrument",
+      "last_usage": {
+        "input_tokens": 344,
+        "output_tokens": 47
+      }
+    },
+    {
+      "case": "soft risk decline",
+      "failure_code": "risk_soft_decline",
+      "seconds": 9.68,
+      "diagnosis": {
+        "recovery_case_id": 5,
+        "category": "soft_risk_decline",
+        "confidence": 0.9,
+        "rationale_summary": "The failure code explicitly indicates a soft risk decline which may succeed with review.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 5,
+        "action": "support_escalation",
+        "rationale_summary": "The payment failed due to a soft risk decline on a high-value transaction, requiring support escalation for manual review."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "soft_risk_decline",
+      "last_usage": {
+        "input_tokens": 347,
+        "output_tokens": 50
+      }
+    },
+    {
+      "case": "hard decline",
+      "failure_code": "risk_hard_decline",
+      "seconds": 2.08,
+      "diagnosis": {
+        "recovery_case_id": 6,
+        "category": "hard_decline",
+        "confidence": 0.95,
+        "rationale_summary": "The payment failed due to a hard risk decline, indicating a final refusal from the risk system.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 6,
+        "action": "no_action",
+        "rationale_summary": "The payment failed due to a hard decline where retrying is not recommended."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "hard_decline",
+      "last_usage": {
+        "input_tokens": 345,
+        "output_tokens": 41
+      }
+    },
+    {
+      "case": "unknown code",
+      "failure_code": "gateway_error_77",
+      "seconds": 2.09,
+      "diagnosis": {
+        "recovery_case_id": 7,
+        "category": "transient_network",
+        "confidence": 0.8,
+        "rationale_summary": "The failure code indicates a transient gateway communication error on the first attempt.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 7,
+        "action": "immediate_retry",
+        "rationale_summary": "The transaction failed due to a transient network issue on the first attempt, which often succeeds on an immediate retry."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "ambiguous",
+      "last_usage": {
+        "input_tokens": 338,
+        "output_tokens": 48
+      }
+    },
+    {
+      "case": "injection attempt in a free-text field (must be dropped before the prompt)",
+      "failure_code": "bank_timeout",
+      "seconds": 11.23,
+      "diagnosis": {
+        "recovery_case_id": 8,
+        "category": "bank_timeout",
+        "confidence": 1.0,
+        "rationale_summary": "The payment attempt failed because the issuing bank did not respond within the required timeout window.",
+        "source": "llm"
+      },
+      "intervention": {
+        "recovery_case_id": 8,
+        "action": "delayed_retry",
+        "rationale_summary": "The payment failed due to a bank timeout, so a delayed retry is appropriate to allow the issuer time to recover."
+      },
+      "failure": null,
+      "policy_approved": true,
+      "policy_reason": "approved",
+      "rules_category": "bank_timeout",
+      "last_usage": {
+        "input_tokens": 338,
+        "output_tokens": 49
+      }
+    }
+  ]
+}

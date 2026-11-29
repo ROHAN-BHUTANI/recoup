@@ -73,11 +73,15 @@ def find_key(provider: str) -> str | None:
     return None
 
 
-def pick_gemini_model(key: str, wanted: str | None) -> str:
-    """Ask the API which models this key can call (read-only) and choose a Flash model
-    unless one was requested. Prints model names only, never the key."""
+def gemini_candidates(key: str, wanted: str | None) -> list[str]:
+    """Models to try, best first. The API lists models a key can see but some listed
+    models answer 404 ("no longer available to new users"), so main() probes each
+    candidate with one tiny call and uses the first that works. Prints no key."""
+    import re
     import urllib.request
 
+    if wanted:
+        return [wanted]
     req = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
         headers={"x-goog-api-key": key},
@@ -89,17 +93,40 @@ def pick_gemini_model(key: str, wanted: str | None) -> str:
         for m in data.get("models", [])
         if "generateContent" in m.get("supportedGenerationMethods", [])
     ]
-    if wanted:
-        if wanted not in names:
-            raise SystemExit(f"Model {wanted!r} is not available to this key. Available: {', '.join(names[:15])}")
-        return wanted
-    text_flash = [n for n in names if "flash" in n and not any(x in n for x in ("image", "tts", "live", "audio", "lite", "thinking", "exp"))]
-    for preferred in ("gemini-2.5-flash", "gemini-flash-latest"):
-        if preferred in text_flash:
-            return preferred
-    if text_flash:
-        return sorted(text_flash)[-1]
-    raise SystemExit(f"No Flash model found for this key. Available: {', '.join(names[:15])}")
+    def newest_first(pattern: str) -> list[str]:
+        found = [n for n in names if re.fullmatch(pattern, n)]
+        return sorted(found, key=lambda n: [int(x) for x in re.findall(r"\d+", n)], reverse=True)
+
+    out = []
+    if "gemini-flash-latest" in names:
+        out.append("gemini-flash-latest")  # an alias that follows the current Flash model
+    out += newest_first(r"gemini-\d+(\.\d+)?-flash")[:2]
+    # Flash-Lite models are smaller but are often available when Flash is overloaded.
+    out += newest_first(r"gemini-\d+(\.\d+)?-flash-lite")[:3]
+    if not out:
+        raise SystemExit(f"No Flash model found for this key. Available: {', '.join(names[:15])}")
+    return out
+
+
+def probe(key: str, candidates: list[str]) -> str:
+    """Return the first candidate that answers (even with an invalid proposal). A 404,
+    a 503 or a timeout moves on to the next one; any other failure is reported and stops the run."""
+    from backend.ai.provider import MalformedAIOutputError, ProviderUnavailableError
+
+    for model in candidates:
+        try:
+            GeminiProvider(api_key=key, model=model).diagnose(0, "network_drop", {})
+            return model
+        except MalformedAIOutputError:
+            return model  # reachable; the model just answered badly
+        except ProviderUnavailableError as exc:
+            text = str(exc)
+            if "HTTP 404" in text or "HTTP 503" in text or "TimeoutError" in text:
+                reason = "not available to this key" if "404" in text else "overloaded or too slow right now"
+                print(f"  {model}: {reason}, trying the next")
+                continue
+            raise SystemExit(f"{model}: {exc}")
+    raise SystemExit("None of the candidate models answered (404, 503 or timeouts). Try again later.")
 
 
 def main() -> int:
@@ -116,7 +143,7 @@ def main() -> int:
         return 2
 
     if args.provider == "gemini":
-        model = pick_gemini_model(key, args.model)
+        model = probe(key, gemini_candidates(key, args.model))
         live = GeminiProvider(api_key=key, model=model)
     else:
         model = args.model or os.environ.get("RECOUP_ANTHROPIC_MODEL", "claude-sonnet-5-5")
