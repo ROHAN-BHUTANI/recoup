@@ -23,6 +23,13 @@ from backend.models.intervention import InterventionAction
 from backend.schemas.ai_contracts import DiagnosisProposal, InterventionProposal
 
 
+# Failure codes the system has a defined meaning for. Any other code is NOT sent to a model
+# to be guessed at: see backend/ai/propose.py.
+KNOWN_FAILURE_CODES = frozenset(
+    {"network_drop", "bank_timeout", "insufficient_funds", "card_expired", "risk_soft_decline", "risk_hard_decline"}
+)
+
+
 class MalformedAIOutputError(Exception):
     """Raised when a provider's raw response fails schema validation."""
 

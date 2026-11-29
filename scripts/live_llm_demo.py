@@ -156,7 +156,9 @@ def main() -> int:
         t0 = time.perf_counter()
         result = propose(live, n, code, context)
         elapsed = time.perf_counter() - t0
-        decision = ENGINE.evaluate(result.intervention, CTX)
+        decision = ENGINE.evaluate(
+            result.intervention, CTX, diagnosis_category=result.diagnosis.category if result.diagnosis else None
+        )
         ref = rules.diagnose(n, code, {})
         rows.append(
             {
@@ -166,6 +168,7 @@ def main() -> int:
                 "diagnosis": result.diagnosis.model_dump(mode="json") if result.diagnosis else None,
                 "intervention": result.intervention.model_dump(mode="json") if result.intervention else None,
                 "failure": result.failure,
+                "model_called": result.model_called,
                 "policy_approved": decision.approved,
                 "policy_reason": decision.reason,
                 "rules_category": ref.category.value,
@@ -197,12 +200,12 @@ def main() -> int:
           f"- Malformed or unavailable (escalated by policy): {summary['malformed_or_unavailable']}",
           f"- Agreement with the rules mapping on known codes: {summary['agreement_with_rules_on_known_codes']}",
           f"- Approved by policy: {summary['policy_approved']}", "",
-          "| case | model diagnosis (confidence) | proposed action | policy | seconds |", "|---|---|---|---|---|"]
+          "| case | model called? | diagnosis (confidence) | proposed action | policy | seconds |", "|---|---|---|---|---|---|"]
     for r in rows:
         d = r["diagnosis"]
         i = r["intervention"]
         md.append(
-            f"| {r['case']} | {d['category'] + ' (' + format(d['confidence'], '.2f') + ')' if d else r['failure']} "
+            f"| {r['case']} | {'yes' if r['model_called'] else 'no (unknown code, rules escalate)'} | {d['category'] + ' (' + format(d['confidence'], '.2f') + ')' if d else r['failure']} "
             f"| {i['action'] if i else '-'} | {'approved' if r['policy_approved'] else 'refused: ' + r['policy_reason']} | {r['seconds']} |"
         )
     (out / "live_run_traces.md").write_text("\n".join(md) + "\n", encoding="utf-8")

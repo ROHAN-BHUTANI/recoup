@@ -63,22 +63,26 @@ commit or share it), then run `python scripts/live_llm_demo.py --provider gemini
 cases, 16 small calls, paced for the free tier). Free-tier requests may be used by Google to
 improve its products, so only synthetic data is sent. The key is never printed or written.
 
-### First live run (2026-11-29, Gemini, synthetic data)
+### Live runs (2026-11-29, Gemini, synthetic data)
 
-`docs/live_run_traces.md` has the traces. Model `gemini-3.5-flash-lite` (the larger Flash models answered
-503 "high demand" at the time; `gemini-2.5-flash` answered 404 "no longer available to new users", so the
-script probes candidates and uses the first that answers). Result: 8 of 8 valid, schema-conforming
-proposals; about 340 input and 50 output tokens per call.
+`docs/live_run_traces.md` has the latest traces. Model `gemini-3.5-flash-lite` (the larger Flash models
+answered 503 "high demand" at the time; `gemini-2.5-flash` answered 404 "no longer available to new users",
+so the script probes candidates and uses the first that answers). Result of the latest run: 8 of 8 valid,
+schema-conforming proposals; about 340 input and 50 output tokens per call.
 
 Read it carefully:
 - Agreement with the rules mapping was 7 of 7 on known codes, but that mapping is a lookup table, so this shows
   the model follows the closed taxonomy, not that it diagnoses well. Eight cases is a smoke test, not an evaluation.
-- The unknown code `gateway_error_77` was diagnosed as a transient network error (confidence 0.80) and an immediate
-  retry was proposed and approved by the policy engine. The prompt says to prefer escalation when unsure, and the
-  model still guessed from the code's wording. A safer design would treat codes outside the known set as
-  `ambiguous` before the model sees them, or require escalation for them in the policy engine. Not done yet.
-- The injection case did not test the model's resistance: the free text is dropped before the prompt (unit-tested),
-  so it never reached the model.
+- **A weakness the first run exposed, now fixed.** The unknown code `gateway_error_77` was diagnosed by the model as
+  a transient network error (confidence 0.80) and an immediate retry was proposed and approved. Now unknown codes
+  never reach a model: `propose()` escalates them by rule (`ambiguous`, `support_escalation`), and the policy engine
+  additionally refuses any retry when the diagnosis is `ambiguous` or `hard_decline`, whatever a model proposes
+  (`tests/unit/test_unknown_codes.py`; removing either rule makes 4 of its tests fail). The re-run shows the unknown
+  code with "model called? no" and a policy-approved escalation.
+- **Run-to-run variation.** At temperature 0 the same input still gave different proposals between the two runs
+  (for `insufficient_funds` the action changed from `customer_notification` to `delayed_retry`). Treat any single
+  run as one sample.
+- The injection case does not test the model's resistance: the free text never reaches the prompt (unit-tested).
 
 ## Repository structure
 
