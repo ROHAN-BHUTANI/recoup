@@ -45,6 +45,20 @@ export RECOUP_AI_PROVIDER=anthropic
 export ANTHROPIC_API_KEY=sk-...
 ```
 
+## Live LLM run (status stated plainly)
+
+`AnthropicProvider` is implemented: the model must answer through a forced tool call whose
+JSON schema allows only the closed enums, and the answer is validated again with pydantic
+before it is returned. Any API failure, missing or extra field, invented value or over-long
+rationale means "no proposal", and the policy engine escalates (`backend/ai/propose.py`).
+This is tested offline with a fake client (`tests/unit/test_anthropic_provider.py`), which
+shows the boundary and the fallback, not model quality.
+
+It has **not** been exercised against a live model unless `docs/live_run_traces.md` exists.
+To produce it, set `ANTHROPIC_API_KEY` in your own terminal and run
+`python scripts/live_llm_demo.py` (about 16 small API calls on synthetic cases). The key is
+read from the environment and is never printed or written.
+
 ## Repository structure
 
 See `docs/architecture.md` for the full module map and data flow diagrams.
